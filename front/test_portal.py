@@ -47,8 +47,10 @@ def main():
     assert cfg["include_self"] is False
     assert [p["product"] for p in cfg["sources"]] == ["atb", "atb-adr"]
 
+    landscape = entry("atb", "landscape")
+    landscape["meta"]["title"] = "АТБ — пилот ArchOps"  # имя модели допустимо; родительского узла быть не должно
     files, _ = portal.build([
-        entry("atb", "landscape"), entry("systems-sfd", "systems", "sfd"), entry("domains-atb", "domains", "atb"),
+        landscape, entry("systems-sfd", "systems", "sfd"), entry("domains-atb", "domains", "atb"),
     ], cfg)
     idx = json.loads(files["index.json"])
     assert idx["portal"] == "v.lim-rel.ru/corparch"
@@ -62,7 +64,7 @@ def main():
     assert "Corporate ArchOps" in files["overview.html"]
     overview = files["overview.html"]
     sidebar = overview.split('<aside class="side"', 1)[1].split('</aside>', 1)[0]
-    assert 'data-dom=' not in sidebar and 'class="dom on"' not in sidebar and "АТБ — пилот ArchOps" not in sidebar
+    assert 'data-dom=' not in sidebar and 'class="domh"' not in sidebar and '<span class="domt">' not in sidebar
     labels = ['<span class="typt">Ландшафт</span>', '<span class="typt">Системы</span>',
               '<span class="typt">Домены</span>', '<span class="typt">Продукты</span>']
     positions = [sidebar.index(label) for label in labels]
