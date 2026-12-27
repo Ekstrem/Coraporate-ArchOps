@@ -47,7 +47,9 @@ def main():
     assert cfg["include_self"] is False
     assert [p["product"] for p in cfg["sources"]] == ["atb", "atb-adr"]
 
-    files, _ = portal.build([entry("atb", "landscape"), entry("systems-sfd", "systems", "sfd")], cfg)
+    files, _ = portal.build([
+        entry("atb", "landscape"), entry("systems-sfd", "systems", "sfd"), entry("domains-atb", "domains", "atb"),
+    ], cfg)
     idx = json.loads(files["index.json"])
     assert idx["portal"] == "v.lim-rel.ru/corparch"
     assert idx["portal_title"] == "Corporate ArchOps"
@@ -58,6 +60,17 @@ def main():
         'data-tab="current"', 'data-tab="increments"', 'data-tab="adr"', 'data-tab="validation"'))
     assert "https://v.lim-rel.ru/corparch/index.json" in files["prompt.html"]
     assert "Corporate ArchOps" in files["overview.html"]
+    overview = files["overview.html"]
+    sidebar = overview.split('<aside class="side"', 1)[1].split('</aside>', 1)[0]
+    assert 'data-dom=' not in sidebar and 'class="dom on"' not in sidebar and "АТБ — пилот ArchOps" not in sidebar
+    labels = ['<span class="typt">Ландшафт</span>', '<span class="typt">Системы</span>',
+              '<span class="typt">Сервисные домены</span>', '<span class="typt">Продукты</span>']
+    positions = [sidebar.index(label) for label in labels]
+    assert positions == sorted(positions)
+    assert all(f'data-typ="typ:corporate:{name}"' in sidebar for name in portal.CORPORATE_TYPES)
+    products = sidebar.split('data-typ="typ:corporate:products"', 1)[1].split('</div></div>', 1)[0]
+    assert '<span class="cnt">0/0</span>' in products
+    assert 'class="typ root on" data-typ="typ:corporate:systems"' in files["systems-sfd/index.html"]
     stale = portal.stale_portal_paths([
         "front/_render/atb/index.html", "front/_render/old/index.html", "other/old/index.html",
     ], "front/_render", {"front/_render/atb/index.html"})
@@ -67,7 +80,7 @@ def main():
         count = portal.write(files, pathlib.Path(tmp))
         assert pathlib.Path(tmp, "atb", "index.html").is_file()
         assert pathlib.Path(tmp, "systems-sfd", "index.html").is_file()
-    print(f"Corporate front selftest: OK · {count} файлов · 2 корня ATB · ExInfra отсутствует")
+    print(f"Corporate front selftest: OK · {count} файлов · 3 записи ATB · ExInfra отсутствует")
 
 
 if __name__ == "__main__":

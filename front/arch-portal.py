@@ -92,6 +92,8 @@ a{color:var(--blue)}
 .side a.sub:hover{color:#fff;border-color:#4ea1ff}
 .side .mut{color:#6f86a0;font-size:11px;margin-left:3px}
 .side .typ{margin:2px 0 0 12px;border-left:1px solid rgba(255,255,255,.08)}
+.side .typ.root{margin:2px 0 0;border-left:0}
+.side .typ.root>.typh{padding-left:18px;font-size:14px;color:var(--side-ink)}
 .side .typh{display:flex;align-items:center;gap:6px;width:100%;background:none;border:0;color:#a9bdd2;font:inherit;font-size:13px;font-weight:600;padding:5px 14px 5px 14px;cursor:pointer;text-align:left}
 .side .typh:hover{background:var(--side2)}
 .side .typt{flex:1}
@@ -169,6 +171,7 @@ def load_portal_config(path):
 # Внутри каждого корня — прежняя механика: arch.yaml (current/increments/adrs), increment/{NN}/, adr/{NNNN}/.
 # Два режима определяются по факту: в docs/arch/ есть arch.yaml → плоский (legacy); есть каталоги-типы → типизированный.
 TYPES = ("landscape", "products", "domains", "systems")
+CORPORATE_TYPES = ("landscape", "systems", "domains", "products")
 TYPE_LABEL = {"landscape": "Ландшафт", "products": "Продукты", "domains": "Сервисные домены", "systems": "Системы"}
 TYPE_ORDER = {"landscape": 0, "products": 1, "domains": 2, "systems": 3}
 
@@ -1157,6 +1160,58 @@ def page(entry, entries, portal=None):
     return _shell(entry, title, crumb, body, active_tab=default_tab, portal=portal)
 
 
+def _sidebar_entry(e, active, base):
+    t = (e["meta"] or {}).get("title") or (e.get("id") or e["product"])
+    cls = " active" if e["product"] == active else ""
+    m = e["meta"] or {}
+    cur = m.get("current") or "—"
+    n_inc = len(m.get("increments") or [])
+    n_adr = len(m.get("adrs") or [])
+    lbl = {"present": "модель есть", "missing": "модель не найдена", "unreachable": "недоступно"}.get(e["model"], "")
+    out = [f'<a href="{base}{e["product"]}/index.html" class="prod{cls}">{_html.escape(t)}'
+           f'<span class="st {e["model"]}" title="{lbl}"></span></a>']
+    if e["model"] == "present":
+        quick = [f'<a href="{base}{e["product"]}/index.html#current" class="sub">Current <span class="mut">{_html.escape(str(cur))}</span></a>']
+        if n_inc:
+            quick.append(f'<a href="{base}{e["product"]}/index.html#increments" class="sub">Increments <span class="mut">{n_inc}</span></a>')
+        if n_adr:
+            quick.append(f'<a href="{base}{e["product"]}/index.html#adr" class="sub">ADR <span class="mut">{n_adr}</span></a>')
+        quick.append(f'<a href="{base}{e["product"]}/index.html#validation" class="sub">Валидация</a>')
+        out.append('<div class="subs">' + "".join(quick) + '</div>')
+    return "".join(out)
+
+
+def _sidebar_group_entries(group, active, base, tkey):
+    """Записи типа; >8 — компактный список с поиском, быстрые ссылки только у активной записи."""
+    h = []
+    if len(group) > 8:
+        h.append(f'<input class="sidefilter" type="search" placeholder="Поиск ({len(group)})…" oninput="sideFilter(this)" data-scope="{_html.escape(tkey)}">')
+        for e in group:
+            t = (e["meta"] or {}).get("title") or (e.get("id") or e["product"])
+            cls = " active" if e["product"] == active else ""
+            lbl = {"present": "модель есть", "missing": "модель не найдена", "unreachable": "недоступно"}.get(e["model"], "")
+            cis = (e["meta"] or {}).get("cis")
+            h.append(f'<a href="{base}{e["product"]}/index.html" class="prod compact{cls}" data-name="{_html.escape((t + " " + str(cis or "")).lower(), quote=True)}" title="{_html.escape(t)}">'
+                     f'{_html.escape(cis + " · " if cis and cis != "—" else "")}{_html.escape(t[:38])}{"…" if len(t) > 38 else ""}'
+                     f'<span class="st {e["model"]}" title="{lbl}"></span></a>')
+            if e["model"] == "present" and cls:
+                h.append(_sidebar_entry(e, active, base).split('</a>', 1)[1])
+    else:
+        h.extend(_sidebar_entry(e, active, base) for e in group)
+    return "".join(h)
+
+
+def _sidebar_tools(base):
+    return [
+        '<div class="sec">Инструменты</div>',
+        f'<a href="{base}index.json" target="_blank" class="nav">index.json · для агентов</a>',
+        f'<a href="{base}prompt.html" class="nav">Промпт архитектору</a>',
+        f'<a href="{base}prompts.html" class="nav">Промпты по ролям</a>',
+        '<div class="foot">Только docs/arch/ · ничего лишнего</div>',
+        '</div>',
+    ]
+
+
 def _sidebar(entries, active, base="", portal=None):
     """Sidebar: ДОМЕН (ExInfra, АТБ) → ПОДРАЗДЕЛЫ-ТИПЫ (Ландшафт / Продукты / Домены / Системы) → записи.
     Как реестр контекстов в DMA: домен — «один открыт» (клик по другому закрывает предыдущий), типы —
@@ -1182,6 +1237,29 @@ def _sidebar(entries, active, base="", portal=None):
          f'<a href="{base}overview.html" class="nav{" active" if active == "__index" else ""}">Обзор</a>',
          '<div class="sec">Модели</div>']
 
+    if portal.get("id") == "corporate":
+        # Corporate: типы — корни дерева, без родительского «АТБ — пилот ArchOps».
+        by_type = {}
+        for e in entries:
+            by_type.setdefault(e.get("type") or "landscape", []).append(e)
+        active_type = next((e.get("type") or "landscape" for e in entries if e["product"] == active), None)
+        unknown = sorted(set(by_type) - set(CORPORATE_TYPES))
+        for t in CORPORATE_TYPES + tuple(unknown):
+            group = sorted(by_type.get(t, []), key=lambda x: (x.get("id") or "", x["product"]))
+            ton = (t == active_type) or (active_type is None and t == "landscape")
+            np_ = sum(1 for e in group if e["model"] == "present")
+            tkey = f"typ:corporate:{t}"
+            h.append(f'<div class="typ root{" on" if ton else ""}" data-typ="{_html.escape(tkey)}">')
+            h.append(f'<button class="typh" onclick="togTyp(this)" aria-expanded="{"true" if ton else "false"}">'
+                     f'<span class="car" aria-hidden="true">{"▾" if ton else "▸"}</span>'
+                     f'<span class="typt">{_html.escape(TYPE_LABEL.get(t, t))}</span>'
+                     f'<span class="cnt">{np_}/{len(group)}</span></button>')
+            h.append('<div class="typbody">')
+            h.append(_sidebar_group_entries(group, active, base, tkey))
+            h.append('</div></div>')
+        h += _sidebar_tools(base)
+        return "\n".join(h)
+
     for d in doms_order:
         es = by_dom.get(d)
         if not es:
@@ -1206,26 +1284,6 @@ def _sidebar(entries, active, base="", portal=None):
         if desc:
             h.append(f'<div class="domdesc">{_html.escape(desc)}</div>')
 
-        def emit_entry(e):
-            t = (e["meta"] or {}).get("title") or (e.get("id") or e["product"])
-            cls = " active" if e["product"] == active else ""
-            m = e["meta"] or {}
-            cur = m.get("current") or "—"
-            n_inc = len(m.get("increments") or [])
-            n_adr = len(m.get("adrs") or [])
-            lbl = {"present": "модель есть", "missing": "модель не найдена", "unreachable": "недоступно"}.get(e["model"], "")
-            out = [f'<a href="{base}{e["product"]}/index.html" class="prod{cls}">{_html.escape(t)}'
-                   f'<span class="st {e["model"]}" title="{lbl}"></span></a>']
-            if e["model"] == "present":
-                quick = [f'<a href="{base}{e["product"]}/index.html#current" class="sub">Current <span class="mut">{_html.escape(str(cur))}</span></a>']
-                if n_inc:
-                    quick.append(f'<a href="{base}{e["product"]}/index.html#increments" class="sub">Increments <span class="mut">{n_inc}</span></a>')
-                if n_adr:
-                    quick.append(f'<a href="{base}{e["product"]}/index.html#adr" class="sub">ADR <span class="mut">{n_adr}</span></a>')
-                quick.append(f'<a href="{base}{e["product"]}/index.html#validation" class="sub">Валидация</a>')
-                out.append('<div class="subs">' + "".join(quick) + '</div>')
-            return "".join(out)
-
         for t in TYPES + tuple(sorted(set(by_type) - set(TYPES))):
             g = by_type.get(t)
             if not g:
@@ -1233,7 +1291,7 @@ def _sidebar(entries, active, base="", portal=None):
             g = sorted(g, key=lambda x: (x.get("id") or "", x["product"]))
             if flat:
                 for e in g:
-                    h.append(emit_entry(e))
+                    h.append(_sidebar_entry(e, active, base))
                 continue
             # подраздел-тип: сворачиваемый, по умолчанию открыт тип текущей записи (или первый, если домен активен)
             ton = on and (t == active_type or (active_type is None and t == TYPES[0]))
@@ -1245,30 +1303,10 @@ def _sidebar(entries, active, base="", portal=None):
                      f'<span class="typt">{_html.escape(TYPE_LABEL.get(t, t))}</span>'
                      f'<span class="cnt">{np_}/{len(g)}</span></button>')
             h.append('<div class="typbody">')
-            if len(g) > 8:
-                # много записей (системы): поиск + компактный список, быстрые ссылки только у активной
-                h.append(f'<input class="sidefilter" type="search" placeholder="Поиск ({len(g)})…" oninput="sideFilter(this)" data-scope="{_html.escape(tkey)}">')
-                for e in g:
-                    t_ = (e["meta"] or {}).get("title") or (e.get("id") or e["product"])
-                    cls = " active" if e["product"] == active else ""
-                    lbl = {"present": "модель есть", "missing": "модель не найдена", "unreachable": "недоступно"}.get(e["model"], "")
-                    cis = (e["meta"] or {}).get("cis")
-                    h.append(f'<a href="{base}{e["product"]}/index.html" class="prod compact{cls}" data-name="{_html.escape((t_ + " " + str(cis or "")).lower(), quote=True)}" title="{_html.escape(t_)}">'
-                             f'{_html.escape(cis + " · " if cis and cis != "—" else "")}{_html.escape(t_[:38])}{"…" if len(t_) > 38 else ""}'
-                             f'<span class="st {e["model"]}" title="{lbl}"></span></a>')
-                    if e["model"] == "present" and cls:
-                        h.append(emit_entry(e).split('</a>', 1)[1])   # быстрые ссылки только у активной
-            else:
-                for e in g:
-                    h.append(emit_entry(e))
+            h.append(_sidebar_group_entries(g, active, base, tkey))
             h.append('</div></div>')
         h.append('</div></div>')
-    h += ['<div class="sec">Инструменты</div>',
-          f'<a href="{base}index.json" target="_blank" class="nav">index.json · для агентов</a>',
-          f'<a href="{base}prompt.html" class="nav">Промпт архитектору</a>',
-          f'<a href="{base}prompts.html" class="nav">Промпты по ролям</a>',
-          '<div class="foot">Только docs/arch/ · ничего лишнего</div>',
-          '</div>']
+    h += _sidebar_tools(base)
     return "\n".join(h)
 
 
