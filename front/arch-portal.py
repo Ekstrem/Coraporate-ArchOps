@@ -173,6 +173,7 @@ def load_portal_config(path):
 TYPES = ("landscape", "products", "domains", "systems")
 CORPORATE_TYPES = ("landscape", "systems", "domains", "products")
 TYPE_LABEL = {"landscape": "Ландшафт", "products": "Продукты", "domains": "Сервисные домены", "systems": "Системы"}
+CORPORATE_TYPE_LABEL = dict(TYPE_LABEL, domains="Домены")
 TYPE_ORDER = {"landscape": 0, "products": 1, "domains": 2, "systems": 3}
 
 
@@ -1252,7 +1253,7 @@ def _sidebar(entries, active, base="", portal=None):
             h.append(f'<div class="typ root{" on" if ton else ""}" data-typ="{_html.escape(tkey)}">')
             h.append(f'<button class="typh" onclick="togTyp(this)" aria-expanded="{"true" if ton else "false"}">'
                      f'<span class="car" aria-hidden="true">{"▾" if ton else "▸"}</span>'
-                     f'<span class="typt">{_html.escape(TYPE_LABEL.get(t, t))}</span>'
+                     f'<span class="typt">{_html.escape(CORPORATE_TYPE_LABEL.get(t, t))}</span>'
                      f'<span class="cnt">{np_}/{len(group)}</span></button>')
             h.append('<div class="typbody">')
             h.append(_sidebar_group_entries(group, active, base, tkey))

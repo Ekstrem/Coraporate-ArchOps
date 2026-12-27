@@ -64,7 +64,7 @@ def main():
     sidebar = overview.split('<aside class="side"', 1)[1].split('</aside>', 1)[0]
     assert 'data-dom=' not in sidebar and 'class="dom on"' not in sidebar and "АТБ — пилот ArchOps" not in sidebar
     labels = ['<span class="typt">Ландшафт</span>', '<span class="typt">Системы</span>',
-              '<span class="typt">Сервисные домены</span>', '<span class="typt">Продукты</span>']
+              '<span class="typt">Домены</span>', '<span class="typt">Продукты</span>']
     positions = [sidebar.index(label) for label in labels]
     assert positions == sorted(positions)
     assert all(f'data-typ="typ:corporate:{name}"' in sidebar for name in portal.CORPORATE_TYPES)
