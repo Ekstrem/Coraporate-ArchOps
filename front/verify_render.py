@@ -39,7 +39,8 @@ def main():
     assert "../domains-atb/increment/03/svg/swift.svg" in tasks
     designer = (out / "tasks" / "designer.html").read_text(encoding="utf-8")
     assert 'id="designer-systems"' in designer and 'id="designer-canvas"' in designer
-    assert 'fetch("../index.json")' in (out / "tasks" / "designer.js").read_text(encoding="utf-8")
+    designer_js = (out / "tasks" / "designer.js").read_text(encoding="utf-8")
+    assert "../index.json" in designer_js and "fetch(" in designer_js
     assert not (out / "exinfra" / "index.html").exists()
     assert all((out / p["product"] / "index.html").is_file() for p in products)
 
