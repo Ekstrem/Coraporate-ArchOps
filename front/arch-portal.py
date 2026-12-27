@@ -876,7 +876,7 @@ def _inc_pane(entry, inc, svg_by_dir, active_tab, is_current):
     head = (f"<p class=\"meta\"><b>{inc.get('id')}</b> · {inc.get('title', '')} · <span class=\"badge {'present' if is_current else 'unreachable'}\">"
             f"{'current' if is_current else status}</span>"
             + (f" · закрыт {qg.get('closed')}" if qg.get("closed") else "") + "</p>")
-    return head + _diagrams(inc.get("views"), svg, f"{d}/svg/")
+    return head + _diagrams(inc.get("views"), svg, entry.get("assets_base", "") + f"{d}/svg/")
 
 
 def _adr_text_path(a):
@@ -1066,7 +1066,7 @@ def page(entry, entries, portal=None):
         else:
             svg_by_dir.setdefault("", set()).add(key)   # корневые SVG (старая раскладка)
     title = m.get("title") or p
-    crumb = f"<div class=\"crumb\"><a href=\"../overview.html\">← обзор</a> · {m.get('domain', '')}</div>"
+    crumb = f"<div class=\"crumb\"><a href=\"{entry.get('side_base', '../')}overview.html\">← обзор</a> · {m.get('domain', '')}</div>"
 
     if entry["model"] == "missing":
         available = {e["product"] for e in entries if e.get("model") == "present"}
@@ -1224,7 +1224,8 @@ def _sidebar_domain_entries(group, active, base, tkey):
     if len(links) > 8:
         h.append(f'<input class="sidefilter" type="search" placeholder="Поиск ({len(links)})…" oninput="sideFilter(this)" data-scope="{_html.escape(tkey)}">')
     for _, vid, label, title, product in links:
-        h.append(f'<a href="{base}{product}/index.html#v-{_html.escape(vid)}" class="prod compact domain-view" '
+        cls = " active" if active == f"domain:{vid}" else ""
+        h.append(f'<a href="{base}domains/{_html.escape(vid)}/index.html" class="prod compact domain-view{cls}" '
                  f'data-domain-view="v-{_html.escape(vid)}" data-name="{_html.escape(title.lower(), quote=True)}" title="{_html.escape(title)}">'
                  f'{_html.escape(label)}<span class="st present" title="схема есть"></span></a>')
     return "".join(h), len(links), len(links)
@@ -1248,7 +1249,7 @@ def _sidebar_task_entries(base, active):
         h.append(f'<a href="{base}tasks/index.html#{task}" class="prod compact{cls}" data-task-view="{task}">{title}'
                  '<span class="st present" title="концептуальная схема есть"></span></a>')
     cls = " active" if active == "tasks-designer" else ""
-    h.append(f'<a href="{base}tasks/designer.html" class="prod compact{cls}">Мастер · выбор систем</a>')
+    h.append(f'<a href="{base}tasks/index.html#designer" class="prod compact{cls}" data-open-designer>Мастер · выбор систем</a>')
     return "".join(h)
 
 
@@ -1282,7 +1283,7 @@ def _sidebar(entries, active, base="", portal=None):
         by_type = {}
         for e in entries:
             by_type.setdefault(e.get("type") or "landscape", []).append(e)
-        active_type = "tasks" if active.startswith("tasks") else next((e.get("type") or "landscape" for e in entries if e["product"] == active), None)
+        active_type = "tasks" if active.startswith("tasks") else "domains" if active.startswith("domain:") else next((e.get("type") or "landscape" for e in entries if e["product"] == active), None)
         unknown = sorted(set(by_type) - set(CORPORATE_TYPES))
         for t in CORPORATE_TYPES + tuple(unknown):
             group = sorted(by_type.get(t, []), key=lambda x: (x.get("id") or "", x["product"]))
@@ -1368,7 +1369,7 @@ document.querySelectorAll('.tabs button').forEach(function(btn){
     history.replaceState(null,'','#'+k);
   });});
 function markDomainLink(h){document.querySelectorAll('a[data-domain-view]').forEach(function(a){a.classList.toggle('active',a.dataset.domainView===h)});}
-function openHash(){var h=location.hash.replace('#','');markDomainLink(h);if(h.indexOf('v-')===0){var v=document.getElementById(h);if(v){var c=document.querySelector('.tabs button[data-tab="current"]');if(c)c.click();v.open=true;history.replaceState(null,'','#'+h);v.scrollIntoView({block:'start'});}return;}if(h){var b=document.querySelector('.tabs button[data-tab="'+h+'"]');if(b)b.click();}}
+function openHash(){var h=location.hash.replace('#','');if(h)markDomainLink(h);if(h.indexOf('v-')===0){var v=document.getElementById(h);if(v){var c=document.querySelector('.tabs button[data-tab="current"]');if(c)c.click();v.open=true;history.replaceState(null,'','#'+h);v.scrollIntoView({block:'start'});}return;}if(h){var b=document.querySelector('.tabs button[data-tab="'+h+'"]');if(b)b.click();}}
 openHash();window.addEventListener('hashchange',openHash);
 function sideFilter(inp){var q=inp.value.trim().toLowerCase();var scope=inp.dataset.scope;document.querySelectorAll('.typ[data-typ="'+scope+'"] a.prod.compact').forEach(function(a){a.style.display=(!q||a.dataset.name.indexOf(q)>=0)?'':'none'});}
 function togTyp(btn){var t=btn.closest('.typ');var was=t.classList.contains('on');t.classList.toggle('on',!was);btn.setAttribute('aria-expanded',String(!was));btn.querySelector('.car').textContent=was?'▸':'▾';}
@@ -1385,7 +1386,7 @@ ENTRIES_CACHE = []   # все записи портала — для sidebar н�
 
 def _shell(entry, title, crumb, body, active_tab, portal=None):
     portal = portal or DEFAULT_PORTAL
-    side = _sidebar(ENTRIES_CACHE, entry["product"], base="../", portal=portal)
+    side = _sidebar(ENTRIES_CACHE, entry["product"], base=entry.get("side_base", "../"), portal=portal)
     return f"""<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title} — {_html.escape(portal.get('title') or 'ArchOps')}</title>
 <style>{CSS}</style>
 <div class="layout"><aside class="side" id="side">{side}</aside><main class="main">{crumb}<h1>{title}</h1>{body}</main></div>
@@ -1525,6 +1526,49 @@ def redirect_html(portal=None):
     <p style="font:15px system-ui;padding:20px">Перенаправляю на <a href="{home}/index.html">{title}</a>… · <a href="overview.html">Обзор</a></p>"""
 
 
+def _domain_view_matches(view, domain_id, english):
+    """Один домен → много представлений. Дополнительные TOBE views помечаются domain: <id>."""
+    if view.get("domain") in (domain_id, english) or view.get("domain_id") == domain_id:
+        return True
+    if view.get("id") == domain_id:
+        return True
+    return str(view.get("title") or "").startswith(f"BIAN · {english} ·")
+
+
+def domain_pages(entries, portal):
+    """Отдельная страница каждого сервисного домена, SVG остаются в исходном domains/* корне."""
+    files = {}
+    for source in entries:
+        if source.get("type") != "domains" or source.get("model") != "present":
+            continue
+        m = source.get("meta") or {}
+        views = {}
+        for inc in m.get("increments") or []:
+            for v in inc.get("views") or []:
+                title = v.get("title") or ""
+                if not title.startswith("BIAN · "):
+                    continue
+                parts = [p.strip() for p in title.split("·")]
+                vid = v.get("id")
+                if vid and len(parts) > 1:
+                    views[vid] = parts[1]
+        for domain_id, english in sorted(views.items()):
+            incs = []
+            for inc in m.get("increments") or []:
+                selected = [v for v in inc.get("views") or [] if _domain_view_matches(v, domain_id, english)]
+                if selected:
+                    incs.append(dict(inc, views=selected))
+            current = next((x for x in incs if x.get("id") == m.get("current")), None)
+            if not current:
+                continue
+            title = next((v.get("title") for v in current["views"] if v.get("id") == domain_id), f"BIAN · {english}")
+            meta = dict(m, title=title, increments=incs, views=current["views"])
+            synthetic = dict(source, product=f"domain:{domain_id}", meta=meta,
+                             assets_base=f"../../{source['product']}/", side_base="../../")
+            files[f"domains/{domain_id}/index.html"] = page(synthetic, entries, portal)
+    return files
+
+
 TASKS = (
     {"id": "sales", "title": "Целевые продажи", "view": "sales",
      "description": "Каталог предложений, Ordering и взаимодействие систем в целевых продажах (ADR-002)."},
@@ -1552,6 +1596,18 @@ def _tasks_shell(entries, portal, active, title, body):
 <script src="designer.js" defer></script>{JS}</html>"""
 
 
+def _designer_form():
+    return """<div id="designer-status" class="hint">Загрузка index.json…</div>
+<div class="designer-form"><label>Задача <select id="designer-task"><option value="new">Новая задача</option><option value="sales">Целевые продажи</option><option value="swift">SWIFT-переводы</option></select></label>
+<label>Название схемы <input id="designer-title" type="text" value="Новая концептуальная схема"></label>
+<label class="wide">Заметки <textarea id="designer-notes" rows="2" placeholder="Цель, границы, допущения…"></textarea></label></div>
+<div class="designer-grid"><section><h2>Системы реестра</h2><input id="designer-filter" type="search" placeholder="Поиск по названию, id или CIS…">
+<div id="designer-systems" class="systems-list"></div><button id="designer-add" class="button" type="button">Добавить выбранные →</button></section>
+<section><h2>Схема-черновик <span id="designer-count" class="muted">0</span></h2><p class="hint">Блоки можно перетаскивать. Координаты сохраняются в JSON; C4-экспорт использует autoLayout.</p><div id="designer-canvas" class="designer-canvas"><p class="muted">Пока пусто. Отметьте системы слева и добавьте их.</p></div></section></div>
+<div class="designer-actions"><button id="designer-save" type="button">Сохранить локально</button><button id="designer-json" type="button">Экспорт JSON</button><button id="designer-c4" type="button">Экспорт LikeC4 view</button><button id="designer-clear" type="button">Очистить</button></div>
+<p class="hint">Экспорт LikeC4 содержит только view и ссылки на существующие id систем, без копирования элементов модели.</p>"""
+
+
 def tasks_pages(entries, portal):
     cards = []
     for task in TASKS:
@@ -1560,25 +1616,19 @@ def tasks_pages(entries, portal):
         svg = f"../{e['product']}/{inc['directory']}/svg/{task['view']}.svg"
         cards.append(f"""<section class="task-card" id="{task['id']}"><h2>{task['title']}</h2><p>{task['description']}</p>
 <p class="muted">Источник: {e['product']} · {inc['id']}</p>
-<a class="button" href="{href}">Открыть концептуальную схему</a> <a class="button secondary" href="designer.html?task={task['id']}">Открыть в мастере</a>
+<a class="button" href="{href}">Открыть концептуальную схему</a> <a class="button secondary" href="?task={task['id']}#designer" data-open-designer data-task="{task['id']}">Открыть в мастере</a>
 <a href="{href}"><img class="task-preview" src="{svg}" alt="{task['title']}" loading="lazy"></a></section>""")
     body = """<div class="crumb"><a href="../overview.html">← обзор</a></div><h1>Earch · Задачи</h1>
 <p class="lead">Концептуальные схемы отдельных задач. Существующие представления не дублируются: каталог ссылается на текущий инкремент ATB.</p>
-<p><a class="button" href="designer.html">Новая задача · мастер выбора систем</a></p>""" + "".join(cards)
+<p><a class="button" href="#designer" data-open-designer>Новая задача · мастер выбора систем</a></p>""" + "".join(cards) + """
+<div class="designer-modal-backdrop" id="designer-modal" hidden><section class="designer-window" role="dialog" aria-modal="true" aria-labelledby="designer-heading">
+<header class="designer-window-header"><h1 id="designer-heading">Мастер задачи · Design time</h1><a href="designer.html">Открыть отдельно ↗</a><button type="button" data-close-designer aria-label="Закрыть">×</button></header>
+<div class="designer-window-body"><p class="lead">Выберите системы и соберите черновик. Локально: ничего не публикуется и не меняет модель.</p>""" + _designer_form() + "</div></section></div>"
     designer = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мастер задачи — Corporate ArchOps</title>
 <style>""" + CSS + """</style><link rel="stylesheet" href="tasks.css"><div class="layout"><aside class="side">""" + _sidebar(entries, "tasks-designer", base="../", portal=portal) + """</aside><main class="main designer-main">
 <div class="crumb"><a href="index.html">← Задачи</a></div><h1>Мастер задачи · Design time</h1>
 <p class="lead">Выберите системы актуального реестра и соберите черновик концептуальной схемы. Локально: ничего не публикуется и не меняет модель.</p>
-<div id="designer-status" class="hint">Загрузка index.json…</div>
-<div class="designer-form"><label>Задача <select id="designer-task"><option value="new">Новая задача</option><option value="sales">Целевые продажи</option><option value="swift">SWIFT-переводы</option></select></label>
-<label>Название схемы <input id="designer-title" type="text" value="Новая концептуальная схема"></label>
-<label class="wide">Заметки <textarea id="designer-notes" rows="2" placeholder="Цель, границы, допущения…"></textarea></label></div>
-<div class="designer-grid"><section><h2>Системы реестра</h2><input id="designer-filter" type="search" placeholder="Поиск по названию, id или CIS…">
-<div id="designer-systems" class="systems-list"></div><button id="designer-add" class="button" type="button">Добавить выбранные →</button></section>
-<section><h2>Схема-черновик <span id="designer-count" class="muted">0</span></h2><div id="designer-canvas" class="designer-canvas"><p class="muted">Пока пусто. Отметьте системы слева и добавьте их.</p></div></section></div>
-<div class="designer-actions"><button id="designer-save" type="button">Сохранить локально</button><button id="designer-json" type="button">Экспорт JSON</button><button id="designer-c4" type="button">Экспорт LikeC4 view</button><button id="designer-clear" type="button">Очистить</button></div>
-<p class="hint">Экспорт LikeC4 содержит только view и ссылки на существующие id систем, без копирования элементов модели.</p>
-</main></div><script src="designer.js" defer></script>""" + JS + "</html>"
+""" + _designer_form() + "</main></div><script src=\"designer.js\" defer></script>" + JS + "</html>"
     return {
         "tasks/index.html": _tasks_shell(entries, portal, "tasks", "Задачи", body),
         "tasks/designer.html": designer,
@@ -1597,6 +1647,7 @@ def build(entries, portal=None):
              "prompt.html": prompt_html(entries, portal), "prompts.html": prompts_html(entries, portal)}
     if portal["id"] == "corporate":
         files.update(tasks_pages(entries, portal))
+        files.update(domain_pages(entries, portal))
     binary = {}
     for e in entries:
         files[f"{e['product']}/index.html"] = page(e, entries, portal)

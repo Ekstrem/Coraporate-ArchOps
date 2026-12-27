@@ -29,7 +29,11 @@ def main():
     assert (out / "domains-atb" / "increment" / "03" / "svg" / "ProductPortfolio.svg").is_file()
     overview = (out / "overview.html").read_text(encoding="utf-8")
     assert overview.count("data-domain-view=") == 89
-    assert 'href="domains-atb/index.html#v-ProductPortfolio"' in overview
+    assert 'href="domains/ProductPortfolio/index.html"' in overview
+    assert len(list(out.glob("domains/*/index.html"))) == 89
+    domain_page = (out / "domains" / "ProductPortfolio" / "index.html").read_text(encoding="utf-8")
+    assert 'src="../../domains-atb/increment/03/svg/ProductPortfolio.svg"' in domain_page
+    assert "sales" not in domain_page.split('id="tab-current"', 1)[1].split('id="tab-increments"', 1)[0]
     assert overview.count("data-task-view=") == 2
     assert all(p.get("title") for p in systems)
     assert (out / "tasks" / "index.html").is_file()
@@ -39,6 +43,8 @@ def main():
     assert "../domains-atb/increment/03/svg/swift.svg" in tasks
     designer = (out / "tasks" / "designer.html").read_text(encoding="utf-8")
     assert 'id="designer-systems"' in designer and 'id="designer-canvas"' in designer
+    assert 'id="designer-modal" hidden' in tasks
+    assert 'data-open-designer' in tasks
     designer_js = (out / "tasks" / "designer.js").read_text(encoding="utf-8")
     assert "../index.json" in designer_js and "fetch(" in designer_js
     assert not (out / "exinfra" / "index.html").exists()

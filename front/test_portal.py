@@ -58,6 +58,14 @@ def main():
     ]
     domains["meta"]["views"] = domain_views
     domains["meta"]["increments"][0]["views"] = domain_views
+    domains["svg"] = ["increment/01/ProductPortfolio", "increment/02/ProductPortfolioTobe"]
+    domains["meta"]["increments"].append({
+        "id": "INC-02", "title": "TOBE", "status": "draft", "directory": "increment/02",
+        "views": [
+            {"id": "ProductPortfolioTobe", "domain": "ProductPortfolio", "title": "TOBE · Портфель продуктов", "level": "L2"},
+            {"id": "OtherDomain", "domain": "Other", "title": "TOBE · Другой домен", "level": "L2"},
+        ],
+    })
     files, _ = portal.build([
         landscape, entry("systems-sfd", "systems", "sfd"), domains,
     ], cfg)
@@ -83,16 +91,22 @@ def main():
     assert '<span class="cnt">0/0</span>' in products
     assert sidebar.count("data-task-view=") == 2
     assert 'href="tasks/index.html#sales"' in sidebar and 'href="tasks/index.html#swift"' in sidebar
-    assert 'href="tasks/designer.html"' in sidebar
+    assert 'href="tasks/index.html#designer"' in sidebar
+    assert 'id="designer-modal" hidden' in files["tasks/index.html"]
+    assert 'data-close-designer' in files["tasks/index.html"]
     assert "tasks/index.html" in files and "tasks/designer.html" in files and "tasks/designer.js" in files
     assert "../domains-atb/increment/01/svg/sales.svg" in files["tasks/index.html"]
     assert "../domains-atb/increment/01/svg/swift.svg" in files["tasks/index.html"]
     system_idx = next(p for p in idx["products"] if p["product"] == "systems-sfd")
     assert system_idx["title"] == "systems-sfd" and system_idx["cis"] == "CIS-53"
-    assert 'href="domains-atb/index.html#v-ProductPortfolio"' in sidebar
+    assert 'href="domains/ProductPortfolio/index.html"' in sidebar
     assert 'data-domain-view="v-ProductPortfolio"' in sidebar
     assert "Product Portfolio · Портфель продуктов" in sidebar
     assert 'v.open=true' in files["domains-atb/index.html"]
+    domain_page = files["domains/ProductPortfolio/index.html"]
+    assert 'src="../../domains-atb/increment/01/svg/ProductPortfolio.svg"' in domain_page
+    assert "ProductPortfolioTobe" in domain_page and "OtherDomain" not in domain_page
+    assert 'class="prod compact domain-view active" data-domain-view="v-ProductPortfolio"' in domain_page
     assert 'class="typ root on" data-typ="typ:corporate:systems"' in files["systems-sfd/index.html"]
     stale = portal.stale_portal_paths([
         "front/_render/atb/index.html", "front/_render/old/index.html", "other/old/index.html",

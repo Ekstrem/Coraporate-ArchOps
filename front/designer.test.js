@@ -25,6 +25,12 @@ test('add/remove keeps unique systems and preserves order', () => {
   assert.deepEqual(designer.removeSystem(selected, 'sfd'), ['dbo'])
 })
 
+test('positions are normalized and kept in the design-time draft', () => {
+  const positions = designer.withPosition({ sfd: { x: 10, y: 20 } }, 'dbo', 120.6, -5)
+  assert.deepEqual(positions.sfd, { x: 10, y: 20 })
+  assert.deepEqual(positions.dbo, { x: 121, y: 0 })
+})
+
 test('LikeC4 export references existing ids without copying elements', () => {
   const systems = designer.normalizeSystems(index)
   const text = designer.exportLikeC4({ task: 'sales', title: 'Целевые продажи', systems: ['sfd', 'dbo'], source_sha: 'abc1234' }, systems)

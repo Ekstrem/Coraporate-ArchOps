@@ -30,6 +30,12 @@
     return (selected || []).filter(x => x !== id)
   }
 
+  function withPosition(positions, id, x, y) {
+    return Object.assign({}, positions || {}, {
+      [id]: { x: Math.max(0, Math.round(Number(x) || 0)), y: Math.max(0, Math.round(Number(y) || 0)) }
+    })
+  }
+
   function safeViewId(draft) {
     if (draft.task === 'sales') return 'salesDraft'
     if (draft.task === 'swift') return 'swiftDraft'
@@ -76,7 +82,8 @@
     const count = document.getElementById('designer-count')
     let systems = []
     let checked = new Set()
-    let draft = { schema: 'corporate-archops/task-draft/v1', task: 'new', title: title.value, notes: '', systems: [], source_sha: '' }
+    let draft = { schema: 'corporate-archops/task-draft/v1', task: 'new', title: title.value, notes: '', systems: [], positions: {}, source_sha: '' }
+    const modal = document.getElementById('designer-modal')
 
     function say(text, error) {
       status.textContent = text
@@ -113,14 +120,36 @@
       if (!draft.systems.length) {
         const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Пока пусто. Отметьте системы слева и добавьте их.'; canvas.append(p); return
       }
+      let maxY = 0
       for (const id of draft.systems) {
+        const index = draft.systems.indexOf(id)
+        const fallback = { x: 12 + (index % 3) * 260, y: 12 + Math.floor(index / 3) * 180 }
+        const position = (draft.positions || {})[id] || fallback
+        draft.positions = withPosition(draft.positions, id, position.x, position.y)
+        maxY = Math.max(maxY, position.y)
         const s = byId(id) || { id, title: id + ' (вне текущего реестра)', cis: '' }
         const card = document.createElement('article'); card.className = 'system-card'
+        card.dataset.id = id; card.style.left = position.x + 'px'; card.style.top = position.y + 'px'
         const name = document.createElement('b'); name.textContent = s.title
         const meta = document.createElement('small'); meta.textContent = `${s.id}${s.cis ? ' · ' + s.cis : ''}`
         const remove = document.createElement('button'); remove.type = 'button'; remove.textContent = 'Убрать'; remove.dataset.remove = id
         card.append(name, meta, remove); canvas.append(card)
+        card.addEventListener('pointerdown', event => {
+          if (event.target.closest('button')) return
+          event.preventDefault(); card.setPointerCapture(event.pointerId)
+          const start = { clientX: event.clientX, clientY: event.clientY, x: position.x, y: position.y }
+          function move(ev) {
+            const next = withPosition(draft.positions, id, start.x + ev.clientX - start.clientX, start.y + ev.clientY - start.clientY)
+            draft.positions = next; card.style.left = next[id].x + 'px'; card.style.top = next[id].y + 'px'
+          }
+          function up() {
+            card.removeEventListener('pointermove', move); card.removeEventListener('pointerup', up); card.removeEventListener('pointercancel', up)
+            persist(); renderCanvas()
+          }
+          card.addEventListener('pointermove', move); card.addEventListener('pointerup', up); card.addEventListener('pointercancel', up)
+        })
       }
+      canvas.style.minHeight = Math.max(420, maxY + 210) + 'px'
     }
 
     function renderAll() { renderList(); renderCanvas() }
@@ -130,7 +159,7 @@
     })
     canvas.addEventListener('click', event => {
       const id = event.target.dataset && event.target.dataset.remove
-      if (id) { draft.systems = removeSystem(draft.systems, id); persist(); renderCanvas() }
+      if (id) { draft.systems = removeSystem(draft.systems, id); delete draft.positions[id]; persist(); renderCanvas() }
     })
     ;[task, title, notes].forEach(el => el.addEventListener('input', () => { persist() }))
     document.getElementById('designer-save').addEventListener('click', () => { persist(); say('Черновик сохранён в этом браузере.') })
@@ -140,16 +169,39 @@
     })
     document.getElementById('designer-clear').addEventListener('click', () => {
       if (!window.confirm('Очистить локальный черновик и выбранные системы?')) return
-      localStorage.removeItem(STORAGE_KEY); draft.systems = []; draft.notes = ''; notes.value = ''; checked.clear(); persist(); renderAll(); say('Черновик очищен.')
+      localStorage.removeItem(STORAGE_KEY); draft.systems = []; draft.positions = {}; draft.notes = ''; notes.value = ''; checked.clear(); persist(); renderAll(); say('Черновик очищен.')
     })
 
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
       if (saved && Array.isArray(saved.systems)) draft = Object.assign(draft, saved)
     } catch (_) { /* повреждённый локальный черновик игнорируем, не удаляем чужие ключи */ }
+    if (!draft.positions || typeof draft.positions !== 'object') draft.positions = {}
     const requested = new URLSearchParams(location.search).get('task')
     if (requested && ['sales', 'swift'].includes(requested)) draft.task = requested
     task.value = draft.task || 'new'; title.value = draft.title || title.value; notes.value = draft.notes || ''
+
+    function openDesigner(event) {
+      if (event) {
+        event.preventDefault()
+        const requestedTask = event.currentTarget.dataset.task
+        if (requestedTask && ['sales', 'swift'].includes(requestedTask)) { draft.task = requestedTask; task.value = requestedTask; persist() }
+        history.replaceState(null, '', '#designer')
+      }
+      if (modal) { modal.hidden = false; document.body.classList.add('designer-modal-open'); setTimeout(() => filter.focus(), 0) }
+    }
+    function closeDesigner() {
+      if (modal) { modal.hidden = true; document.body.classList.remove('designer-modal-open') }
+      if (location.hash === '#designer') history.replaceState(null, '', location.pathname + location.search)
+    }
+    document.querySelectorAll('[data-open-designer]').forEach(el => el.addEventListener('click', openDesigner))
+    document.querySelectorAll('[data-close-designer]').forEach(el => el.addEventListener('click', closeDesigner))
+    if (modal) {
+      modal.addEventListener('click', event => { if (event.target === modal) closeDesigner() })
+      document.addEventListener('keydown', event => { if (event.key === 'Escape' && !modal.hidden) closeDesigner() })
+      window.addEventListener('hashchange', () => { if (location.hash === '#designer') openDesigner(); else closeDesigner() })
+      if (location.hash === '#designer') openDesigner()
+    }
 
     fetch('../index.json', { cache: 'no-cache' })
       .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
@@ -165,5 +217,5 @@
       .catch(e => say('Не удалось загрузить index.json: ' + e.message, true))
   }
 
-  return { normalizeSystems, addSystems, removeSystem, safeViewId, exportLikeC4, init }
+  return { normalizeSystems, addSystems, removeSystem, withPosition, safeViewId, exportLikeC4, init }
 })
