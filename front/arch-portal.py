@@ -1591,9 +1591,16 @@ def gitlab_file_bytes(path, ref, token):
         return None
 
 
+def stale_portal_paths(remote_paths, portal_rel, expected):
+    """Устаревшие файлы строго внутри output этого портала. Внешние пути никогда не удаляются."""
+    prefix = portal_rel.rstrip("/") + "/"
+    return sorted(p for p in remote_paths if p.startswith(prefix) and p not in expected)
+
+
 def apply_commit(files, binary, token, portal_rel=PORTAL_REL):
     """create/update docs/arch/_render/arch/* (текст + SVG) в локальный GitLab (как conveyor.commit)."""
     actions = []
+    expected = {f"{portal_rel.rstrip('/')}/{rel}" for rel in set(files) | set(binary or {})}
     for rel, text in files.items():
         p = f"{portal_rel}/{rel}"
         cur = gitlab_file(p, "main", token)
@@ -1609,6 +1616,12 @@ def apply_commit(files, binary, token, portal_rel=PORTAL_REL):
             actions.append({"action": "create", "file_path": p, "encoding": "base64", "content": b64})
         elif cur != data:
             actions.append({"action": "update", "file_path": p, "encoding": "base64", "content": b64})
+    project = os.environ.get("GITLAB_PROJECT", GITLAB_PROJECT_DEFAULT)
+    remote_paths, err = gitlab_tree_paths(project, token, os.environ.get("GITLAB_URL", GITLAB_URL_DEFAULT))
+    if err:
+        raise SystemExit(f"arch-portal: удаление устаревших запрещено без достоверного листинга: {err}")
+    for p in stale_portal_paths(remote_paths, portal_rel, expected):
+        actions.append({"action": "delete", "file_path": p})
     if not actions:
         return None
     return gitlab_commit(token, f"arch-portal: портал архитектуры ({len(actions)} файлов)", actions)

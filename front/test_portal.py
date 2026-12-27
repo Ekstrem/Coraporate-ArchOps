@@ -58,6 +58,10 @@ def main():
         'data-tab="current"', 'data-tab="increments"', 'data-tab="adr"', 'data-tab="validation"'))
     assert "https://v.lim-rel.ru/corparch/index.json" in files["prompt.html"]
     assert "Corporate ArchOps" in files["overview.html"]
+    stale = portal.stale_portal_paths([
+        "front/_render/atb/index.html", "front/_render/old/index.html", "other/old/index.html",
+    ], "front/_render", {"front/_render/atb/index.html"})
+    assert stale == ["front/_render/old/index.html"]
 
     with tempfile.TemporaryDirectory() as tmp:
         count = portal.write(files, pathlib.Path(tmp))
