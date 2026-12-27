@@ -22,4 +22,5 @@ jobs:
       - name: Front selftest
         run: python front/test_portal.py
       - name: Python 3.10 syntax
-        run: python -c "import ast,pathlib; ast.parse(pathlib.Path('front/arch-portal.py').read_text(encoding='utf-8'), feature_version=(3,10)); print('Python 3.10 syntax: OK')"
+        run: >-
+          python -c "import ast,pathlib; ast.parse(pathlib.Path('front/arch-portal.py').read_text(encoding='utf-8'), feature_version=(3,10)); print('Python 3.10 syntax: OK')"
