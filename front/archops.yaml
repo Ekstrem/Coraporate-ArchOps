@@ -1,0 +1,20 @@
+# Corporate ArchOps — ATB является первым доменом. Модели остаются в исходных репозиториях.
+schema: arch.exinfra/portal-config/v1
+portal:
+  id: corporate
+  title: Corporate ArchOps
+  subtitle: портал корпоративной архитектуры
+  domain: atb
+  home: atb
+  base_url: https://v.lim-rel.ru/corparch
+  output: front/_render
+  include_self: false
+sources:
+  - product: atb
+    repo: atb/atb-architecture
+    source: gitlab
+    domain: atb
+  - product: atb-adr
+    repo: atb/atb-adr
+    source: gitlab
+    domain: atb
