@@ -1202,6 +1202,32 @@ def _sidebar_group_entries(group, active, base, tkey):
     return "".join(h)
 
 
+def _sidebar_domain_entries(group, active, base, tkey):
+    """Агрегирует current-представления всех корней domains/* в один каталог сервисных доменов."""
+    h = [_sidebar_entry(e, active, base) for e in group]
+    links = []
+    for e in group:
+        if e.get("model") != "present":
+            continue
+        for v in ((e.get("meta") or {}).get("views") or []):
+            title = v.get("title") or ""
+            if not title.startswith("BIAN · "):
+                continue
+            parts = [p.strip() for p in title.split("·")]
+            english = parts[1] if len(parts) > 1 else v.get("id")
+            russian = parts[2] if len(parts) > 2 else ""
+            label = english + (" · " + russian if russian else "")
+            links.append((english.casefold(), v.get("id"), label, title, e["product"]))
+    links.sort(key=lambda x: (x[0], x[1]))
+    if len(links) > 8:
+        h.append(f'<input class="sidefilter" type="search" placeholder="Поиск ({len(links)})…" oninput="sideFilter(this)" data-scope="{_html.escape(tkey)}">')
+    for _, vid, label, title, product in links:
+        h.append(f'<a href="{base}{product}/index.html#v-{_html.escape(vid)}" class="prod compact domain-view" '
+                 f'data-domain-view="v-{_html.escape(vid)}" data-name="{_html.escape(title.lower(), quote=True)}" title="{_html.escape(title)}">'
+                 f'{_html.escape(label)}<span class="st present" title="схема есть"></span></a>')
+    return "".join(h), len(links), len(links)
+
+
 def _sidebar_tools(base):
     return [
         '<div class="sec">Инструменты</div>',
@@ -1249,14 +1275,19 @@ def _sidebar(entries, active, base="", portal=None):
             group = sorted(by_type.get(t, []), key=lambda x: (x.get("id") or "", x["product"]))
             ton = (t == active_type) or (active_type is None and t == "landscape")
             np_ = sum(1 for e in group if e["model"] == "present")
+            total = len(group)
+            if t == "domains":
+                group_html, np_, total = _sidebar_domain_entries(group, active, base, f"typ:corporate:{t}")
+            else:
+                group_html = _sidebar_group_entries(group, active, base, f"typ:corporate:{t}")
             tkey = f"typ:corporate:{t}"
             h.append(f'<div class="typ root{" on" if ton else ""}" data-typ="{_html.escape(tkey)}">')
             h.append(f'<button class="typh" onclick="togTyp(this)" aria-expanded="{"true" if ton else "false"}">'
                      f'<span class="car" aria-hidden="true">{"▾" if ton else "▸"}</span>'
                      f'<span class="typt">{_html.escape(CORPORATE_TYPE_LABEL.get(t, t))}</span>'
-                     f'<span class="cnt">{np_}/{len(group)}</span></button>')
+                     f'<span class="cnt">{np_}/{total}</span></button>')
             h.append('<div class="typbody">')
-            h.append(_sidebar_group_entries(group, active, base, tkey))
+            h.append(group_html)
             h.append('</div></div>')
         h += _sidebar_tools(base)
         return "\n".join(h)
@@ -1321,7 +1352,8 @@ document.querySelectorAll('.tabs button').forEach(function(btn){
     var pane=document.getElementById('tab-'+k); if(pane) pane.classList.add('on');
     history.replaceState(null,'','#'+k);
   });});
-function openHash(){var h=location.hash.replace('#','');if(h){var b=document.querySelector('.tabs button[data-tab="'+h+'"]');if(b)b.click();}}
+function markDomainLink(h){document.querySelectorAll('a[data-domain-view]').forEach(function(a){a.classList.toggle('active',a.dataset.domainView===h)});}
+function openHash(){var h=location.hash.replace('#','');markDomainLink(h);if(h.indexOf('v-')===0){var v=document.getElementById(h);if(v){var c=document.querySelector('.tabs button[data-tab="current"]');if(c)c.click();v.open=true;history.replaceState(null,'','#'+h);v.scrollIntoView({block:'start'});}return;}if(h){var b=document.querySelector('.tabs button[data-tab="'+h+'"]');if(b)b.click();}}
 openHash();window.addEventListener('hashchange',openHash);
 function sideFilter(inp){var q=inp.value.trim().toLowerCase();var scope=inp.dataset.scope;document.querySelectorAll('.typ[data-typ="'+scope+'"] a.prod.compact').forEach(function(a){a.style.display=(!q||a.dataset.name.indexOf(q)>=0)?'':'none'});}
 function togTyp(btn){var t=btn.closest('.typ');var was=t.classList.contains('on');t.classList.toggle('on',!was);btn.setAttribute('aria-expanded',String(!was));btn.querySelector('.car').textContent=was?'▸':'▾';}

@@ -49,8 +49,12 @@ def main():
 
     landscape = entry("atb", "landscape")
     landscape["meta"]["title"] = "АТБ — пилот ArchOps"  # имя модели допустимо; родительского узла быть не должно
+    domains = entry("domains-atb", "domains", "atb")
+    domain_views = [{"id": "ProductPortfolio", "title": "BIAN · Product Portfolio · Портфель продуктов", "level": "L2"}]
+    domains["meta"]["views"] = domain_views
+    domains["meta"]["increments"][0]["views"] = domain_views
     files, _ = portal.build([
-        landscape, entry("systems-sfd", "systems", "sfd"), entry("domains-atb", "domains", "atb"),
+        landscape, entry("systems-sfd", "systems", "sfd"), domains,
     ], cfg)
     idx = json.loads(files["index.json"])
     assert idx["portal"] == "v.lim-rel.ru/corparch"
@@ -72,6 +76,10 @@ def main():
     assert all(f'data-typ="typ:corporate:{name}"' in sidebar for name in portal.CORPORATE_TYPES)
     products = sidebar.split('data-typ="typ:corporate:products"', 1)[1].split('</div></div>', 1)[0]
     assert '<span class="cnt">0/0</span>' in products
+    assert 'href="domains-atb/index.html#v-ProductPortfolio"' in sidebar
+    assert 'data-domain-view="v-ProductPortfolio"' in sidebar
+    assert "Product Portfolio · Портфель продуктов" in sidebar
+    assert 'v.open=true' in files["domains-atb/index.html"]
     assert 'class="typ root on" data-typ="typ:corporate:systems"' in files["systems-sfd/index.html"]
     stale = portal.stale_portal_paths([
         "front/_render/atb/index.html", "front/_render/old/index.html", "other/old/index.html",

@@ -13,6 +13,9 @@ def main():
     d = json.loads((out / "index.json").read_text(encoding="utf-8"))
     products = d["products"]
     systems = [p for p in products if p.get("type") == "systems"]
+    domain_root = next(p for p in products if p["product"] == "domains-atb")
+    current_inc = next(i for i in domain_root["increments"] if i["id"] == domain_root["current"])
+    domain_views = [v for v in current_inc["views"] if v not in {"systems", "swift", "antifraud", "sales"}]
 
     assert d["portal_title"] == "Corporate ArchOps"
     assert d["portal"] == "v.lim-rel.ru/corparch"
@@ -20,6 +23,13 @@ def main():
     assert all(p["domain"] == "atb" for p in products)
     assert all(p["model"] == "present" for p in products)
     assert len(systems) == 44, f"Ожидалось 44 системы ATB, получено {len(systems)}"
+    assert domain_root["current"] == "INC-03"
+    assert len(domain_views) == 89, f"Ожидалось 89 доменов Obsidian, получено {len(domain_views)}"
+    assert "ProductPortfolio" in current_inc["views"]
+    assert (out / "domains-atb" / "increment" / "03" / "svg" / "ProductPortfolio.svg").is_file()
+    overview = (out / "overview.html").read_text(encoding="utf-8")
+    assert overview.count("data-domain-view=") == 89
+    assert 'href="domains-atb/index.html#v-ProductPortfolio"' in overview
     assert not (out / "exinfra" / "index.html").exists()
     assert all((out / p["product"] / "index.html").is_file() for p in products)
 
