@@ -30,6 +30,16 @@ def main():
     overview = (out / "overview.html").read_text(encoding="utf-8")
     assert overview.count("data-domain-view=") == 89
     assert 'href="domains-atb/index.html#v-ProductPortfolio"' in overview
+    assert overview.count("data-task-view=") == 2
+    assert all(p.get("title") for p in systems)
+    assert (out / "tasks" / "index.html").is_file()
+    assert (out / "tasks" / "designer.html").is_file()
+    tasks = (out / "tasks" / "index.html").read_text(encoding="utf-8")
+    assert "../domains-atb/increment/03/svg/sales.svg" in tasks
+    assert "../domains-atb/increment/03/svg/swift.svg" in tasks
+    designer = (out / "tasks" / "designer.html").read_text(encoding="utf-8")
+    assert 'id="designer-systems"' in designer and 'id="designer-canvas"' in designer
+    assert 'fetch("../index.json")' in (out / "tasks" / "designer.js").read_text(encoding="utf-8")
     assert not (out / "exinfra" / "index.html").exists()
     assert all((out / p["product"] / "index.html").is_file() for p in products)
 

@@ -171,9 +171,9 @@ def load_portal_config(path):
 # Внутри каждого корня — прежняя механика: arch.yaml (current/increments/adrs), increment/{NN}/, adr/{NNNN}/.
 # Два режима определяются по факту: в docs/arch/ есть arch.yaml → плоский (legacy); есть каталоги-типы → типизированный.
 TYPES = ("landscape", "products", "domains", "systems")
-CORPORATE_TYPES = ("landscape", "systems", "domains", "products")
+CORPORATE_TYPES = ("landscape", "systems", "domains", "tasks", "products")
 TYPE_LABEL = {"landscape": "Ландшафт", "products": "Продукты", "domains": "Сервисные домены", "systems": "Системы"}
-CORPORATE_TYPE_LABEL = dict(TYPE_LABEL, domains="Домены")
+CORPORATE_TYPE_LABEL = dict(TYPE_LABEL, domains="Домены", tasks="Задачи")
 TYPE_ORDER = {"landscape": 0, "products": 1, "domains": 2, "systems": 3}
 
 
@@ -337,6 +337,7 @@ def _meta_from(d, default_product):
             "domain": d.get("domain", "exinfra"),
             "title": d.get("title") or d.get("product", default_product),
             "owner": d.get("owner"),
+            "cis": d.get("cis"),
             "maturity": d.get("maturity", "A0"),
             "engine": d.get("engine", "likec4"),
             "current": d.get("current"),
@@ -365,6 +366,7 @@ def _meta_from(d, default_product):
         "domain": d.get("domain", "exinfra"),
         "title": d.get("title") or d.get("product", default_product),
         "owner": d.get("owner"),
+        "cis": d.get("cis"),
         "maturity": d.get("maturity", "A0"),
         "engine": d.get("engine", "likec4"),
         "current": "INC-01",
@@ -1239,6 +1241,17 @@ def _sidebar_tools(base):
     ]
 
 
+def _sidebar_task_entries(base, active):
+    h = []
+    for task, title in (("sales", "Целевые продажи"), ("swift", "SWIFT-переводы")):
+        cls = " active" if active == f"tasks-{task}" else ""
+        h.append(f'<a href="{base}tasks/index.html#{task}" class="prod compact{cls}" data-task-view="{task}">{title}'
+                 '<span class="st present" title="концептуальная схема есть"></span></a>')
+    cls = " active" if active == "tasks-designer" else ""
+    h.append(f'<a href="{base}tasks/designer.html" class="prod compact{cls}">Мастер · выбор систем</a>')
+    return "".join(h)
+
+
 def _sidebar(entries, active, base="", portal=None):
     """Sidebar: ДОМЕН (ExInfra, АТБ) → ПОДРАЗДЕЛЫ-ТИПЫ (Ландшафт / Продукты / Домены / Системы) → записи.
     Как реестр контекстов в DMA: домен — «один открыт» (клик по другому закрывает предыдущий), типы —
@@ -1269,14 +1282,16 @@ def _sidebar(entries, active, base="", portal=None):
         by_type = {}
         for e in entries:
             by_type.setdefault(e.get("type") or "landscape", []).append(e)
-        active_type = next((e.get("type") or "landscape" for e in entries if e["product"] == active), None)
+        active_type = "tasks" if active.startswith("tasks") else next((e.get("type") or "landscape" for e in entries if e["product"] == active), None)
         unknown = sorted(set(by_type) - set(CORPORATE_TYPES))
         for t in CORPORATE_TYPES + tuple(unknown):
             group = sorted(by_type.get(t, []), key=lambda x: (x.get("id") or "", x["product"]))
             ton = (t == active_type) or (active_type is None and t == "landscape")
             np_ = sum(1 for e in group if e["model"] == "present")
             total = len(group)
-            if t == "domains":
+            if t == "tasks":
+                group_html, np_, total = _sidebar_task_entries(base, active), 2, 2
+            elif t == "domains":
                 group_html, np_, total = _sidebar_domain_entries(group, active, base, f"typ:corporate:{t}")
             else:
                 group_html = _sidebar_group_entries(group, active, base, f"typ:corporate:{t}")
@@ -1507,7 +1522,69 @@ def redirect_html(portal=None):
     return f"""<!doctype html><meta charset="utf-8"><title>{title}</title>
 <meta http-equiv="refresh" content="0; url={home}/index.html">
 <script>location.replace('{home}/index.html'+location.hash);</script>
-<p style="font:15px system-ui;padding:20px">Перенаправляю на <a href="{home}/index.html">{title}</a>… · <a href="overview.html">Обзор</a></p>"""
+    <p style="font:15px system-ui;padding:20px">Перенаправляю на <a href="{home}/index.html">{title}</a>… · <a href="overview.html">Обзор</a></p>"""
+
+
+TASKS = (
+    {"id": "sales", "title": "Целевые продажи", "view": "sales",
+     "description": "Каталог предложений, Ordering и взаимодействие систем в целевых продажах (ADR-002)."},
+    {"id": "swift", "title": "SWIFT-переводы", "view": "swift",
+     "description": "Концептуальная схема SWIFT-перевода: фронт, ДБО, МСП, документы и учётное ядро."},
+)
+
+
+def _task_view_source(entries, view):
+    for e in entries:
+        if e.get("type") != "domains" or e.get("model") != "present":
+            continue
+        m = e.get("meta") or {}
+        inc = next((x for x in m.get("increments") or [] if x.get("id") == m.get("current")), None)
+        if inc and view in [v.get("id") for v in inc.get("views") or []]:
+            return e, inc
+    raise ValueError(f"Задача без исходного представления: {view}")
+
+
+def _tasks_shell(entries, portal, active, title, body):
+    side = _sidebar(entries, active, base="../", portal=portal)
+    return f"""<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{_html.escape(title)} — Corporate ArchOps</title>
+<style>{CSS}</style><link rel="stylesheet" href="tasks.css">
+<div class="layout"><aside class="side">{side}</aside><main class="main">{body}</main></div>
+<script src="designer.js" defer></script>{JS}</html>"""
+
+
+def tasks_pages(entries, portal):
+    cards = []
+    for task in TASKS:
+        e, inc = _task_view_source(entries, task["view"])
+        href = f"../{e['product']}/index.html#v-{task['view']}"
+        svg = f"../{e['product']}/{inc['directory']}/svg/{task['view']}.svg"
+        cards.append(f"""<section class="task-card" id="{task['id']}"><h2>{task['title']}</h2><p>{task['description']}</p>
+<p class="muted">Источник: {e['product']} · {inc['id']}</p>
+<a class="button" href="{href}">Открыть концептуальную схему</a> <a class="button secondary" href="designer.html?task={task['id']}">Открыть в мастере</a>
+<a href="{href}"><img class="task-preview" src="{svg}" alt="{task['title']}" loading="lazy"></a></section>""")
+    body = """<div class="crumb"><a href="../overview.html">← обзор</a></div><h1>Earch · Задачи</h1>
+<p class="lead">Концептуальные схемы отдельных задач. Существующие представления не дублируются: каталог ссылается на текущий инкремент ATB.</p>
+<p><a class="button" href="designer.html">Новая задача · мастер выбора систем</a></p>""" + "".join(cards)
+    designer = """<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Мастер задачи — Corporate ArchOps</title>
+<style>""" + CSS + """</style><link rel="stylesheet" href="tasks.css"><div class="layout"><aside class="side">""" + _sidebar(entries, "tasks-designer", base="../", portal=portal) + """</aside><main class="main designer-main">
+<div class="crumb"><a href="index.html">← Задачи</a></div><h1>Мастер задачи · Design time</h1>
+<p class="lead">Выберите системы актуального реестра и соберите черновик концептуальной схемы. Локально: ничего не публикуется и не меняет модель.</p>
+<div id="designer-status" class="hint">Загрузка index.json…</div>
+<div class="designer-form"><label>Задача <select id="designer-task"><option value="new">Новая задача</option><option value="sales">Целевые продажи</option><option value="swift">SWIFT-переводы</option></select></label>
+<label>Название схемы <input id="designer-title" type="text" value="Новая концептуальная схема"></label>
+<label class="wide">Заметки <textarea id="designer-notes" rows="2" placeholder="Цель, границы, допущения…"></textarea></label></div>
+<div class="designer-grid"><section><h2>Системы реестра</h2><input id="designer-filter" type="search" placeholder="Поиск по названию, id или CIS…">
+<div id="designer-systems" class="systems-list"></div><button id="designer-add" class="button" type="button">Добавить выбранные →</button></section>
+<section><h2>Схема-черновик <span id="designer-count" class="muted">0</span></h2><div id="designer-canvas" class="designer-canvas"><p class="muted">Пока пусто. Отметьте системы слева и добавьте их.</p></div></section></div>
+<div class="designer-actions"><button id="designer-save" type="button">Сохранить локально</button><button id="designer-json" type="button">Экспорт JSON</button><button id="designer-c4" type="button">Экспорт LikeC4 view</button><button id="designer-clear" type="button">Очистить</button></div>
+<p class="hint">Экспорт LikeC4 содержит только view и ссылки на существующие id систем, без копирования элементов модели.</p>
+</main></div><script src="designer.js" defer></script>""" + JS + "</html>"
+    return {
+        "tasks/index.html": _tasks_shell(entries, portal, "tasks", "Задачи", body),
+        "tasks/designer.html": designer,
+        "tasks/designer.js": (ROOT / "front" / "designer.js").read_text(encoding="utf-8"),
+        "tasks/tasks.css": (ROOT / "front" / "tasks.css").read_text(encoding="utf-8"),
+    }
 
 
 def build(entries, portal=None):
@@ -1518,6 +1595,8 @@ def build(entries, portal=None):
     # /arch/ открывается сразу на ExInfra (решение владельца 26.12); обзор — отдельная страница
     files = {"index.html": redirect_html(portal), "overview.html": index_html(entries, portal),
              "prompt.html": prompt_html(entries, portal), "prompts.html": prompts_html(entries, portal)}
+    if portal["id"] == "corporate":
+        files.update(tasks_pages(entries, portal))
     binary = {}
     for e in entries:
         files[f"{e['product']}/index.html"] = page(e, entries, portal)
@@ -1551,6 +1630,8 @@ def build(entries, portal=None):
                 "product": e["product"], "repo": e["repo"], "self": e.get("self", False),
                 # тип модели и корень (26.12): landscape | products | domains | systems; root — от корня репозитория
                 "type": e.get("type", "landscape"), "id": e.get("id"), "root": e.get("root"),
+                "title": (e["meta"] or {}).get("title") or e.get("id") or e["product"],
+                "cis": (e["meta"] or {}).get("cis"),
                 "source": e.get("source"), "domain": e.get("domain", "exinfra"),
                 "model": e["model"], "sha": e.get("sha"),
                 "maturity": (e["meta"] or {}).get("maturity") if e["model"] == "present" else None,
