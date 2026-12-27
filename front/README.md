@@ -17,11 +17,25 @@
 данные публикуются через новый инкремент ATB `docs/arch/domains/atb/`. Текущий гейт — INC-03, 89 доменов,
 обязательный `ProductPortfolio`. Специальные представления `systems/swift/antifraud/sales` не считаются доменами.
 
+## Задачи Earch и мастер
+
+«Задачи» — презентационная категория, не отдельный тип ATB-модели. `sales` (целевые продажи) и `swift`
+показаны ссылками на текущий инкремент `domains-atb`, без копирования схем.
+
+`tasks/designer.html` — design-time мастер без backend: загружает системы из общего `index.json`,
+поддерживает поиск по названию/id/CIS, добавление и удаление, локальное сохранение черновика,
+экспорт JSON и LikeC4 view. Экспорт ссылается на существующие id и не копирует элементы модели;
+публикация выполняется только через новый инкремент ATB, не из браузера.
+
+Проверки: `node --test front/designer.test.js`; browser smoke на опубликованном артефакте покрывает
+загрузку 44 систем, выбор SFD по CIS-53, reload/localStorage и скачивание JSON/LikeC4.
+
 ## Локальная проверка и сборка
 
 ```bash
 python3 -m pip install PyYAML==6.0.2
 python3 front/test_portal.py
+node --test front/designer.test.js
 GITLAB_TOKEN=... python3 front/arch-portal.py --config front/archops.yaml
 python3 front/verify_render.py
 ```
