@@ -14,6 +14,7 @@
 python3 -m pip install PyYAML==6.0.2
 python3 front/test_portal.py
 GITLAB_TOKEN=... python3 front/arch-portal.py --config front/archops.yaml
+python3 front/verify_render.py
 ```
 
 Результат сборки — `front/_render/` (не коммитится). `--out` позволяет выбрать другой каталог.
