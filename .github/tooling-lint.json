@@ -5,6 +5,7 @@
   "tooling_allowed_paths": [
     "backend/*",
     "front/*",
-    "LoopMaker/*"
+    "LoopMaker/*",
+    "tools/*"
   ]
 }
